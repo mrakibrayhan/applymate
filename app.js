@@ -1,0 +1,102 @@
+let JOBS=[],note='Add your skills in Profile, then press Find jobs.';
+const J=id=>JOBS.find(j=>j.id===id)||S.seen[id];
+const keep=id=>S.seen[id]=J(id);
+let S={profile:{name:'',email:'',phone:'',education:'',skills:'',about:''},apps:{},proofs:{},sent:{},seen:{}};
+try{const d=JSON.parse(localStorage.getItem('applymate'));if(d)S={...S,...d}}catch(e){}
+const save=()=>{try{localStorage.setItem('applymate',JSON.stringify(S))}catch(e){}window.dispatchEvent(new Event('applymate-saved'))};
+const $=s=>document.querySelector(s),view=$('#view'),dlg=$('#dlg');
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const mine=()=>S.profile.skills.toLowerCase().split(',').map(s=>s.trim()).filter(Boolean);
+const has=s=>mine().includes(s.toLowerCase())||!!S.proofs[s];
+const score=j=>Math.round(100*j.skills.filter(has).length/(j.skills.length||1));
+const STAGES=['Saved','Applied','Interview','Offer','Rejected'];
+let q='',place='Bangladesh';
+
+const safe=j=>({...j,title:esc(j.title),co:esc(j.co),place:esc(j.place),type:esc(j.type),url:/^https?:/i.test(j.url)?esc(j.url):'',skills:j.skills.map(esc)});
+async function find(){
+note='Searching…';list();
+try{
+const r=await fetch('/api/jobs?'+new URLSearchParams({q,loc:place,skills:S.profile.skills}));
+if(!r.ok)throw 0;
+const d=await r.json();JOBS=d.jobs.map(safe);
+note=`${JOBS.length} jobs found.${d.failed.length?' Could not reach: '+d.failed.join(', ')+'.':''}`;
+}catch(e){note='Search failed. Check that server.py is running, then try again.'}
+if($('#list'))list();
+}
+let warned='';
+function addPost(){
+const text=$('#post').value.trim(),url=$('#link').value.trim();if(!text)return;
+const flags=scamCheck(text);
+if(flags.length&&warned!==text){
+warned=text;
+$('#warn').innerHTML=`<b>Warning signs found. Check before you share anything.</b><ul>${flags.map(f=>`<li>${f.why}: “${esc(f.line)}”</li>`).join('')}</ul>Press “Save this job” again to save it anyway.`;
+return;
+}
+const skills=[...new Set([...Object.keys(TASKS),...mine()])].filter(s=>text.toLowerCase().includes(s.toLowerCase()));
+JOBS.unshift(safe({id:'p'+Date.now(),title:text.split('\n')[0].slice(0,80),co:'Added by you',place:'',type:'Pasted post',url,skills}));
+keep(JOBS[0].id);S.apps[JOBS[0].id]='Saved';save();render();
+}
+function list(){
+$('#note').textContent=note;
+$('#list').innerHTML=JOBS.map(j=>`<article class="job"><div><h3>${j.title}</h3><div class="mute">${j.co}, ${j.place}. Source: ${j.url?`<a href="${j.url}" target="_blank" rel="noopener">${j.type}</a>`:j.type}</div><div class="tags">${j.skills.map(s=>has(s)?`<mark>${s}</mark>`:`<span>${s}</span>`).join('')}</div></div><div class="row"><b>${score(j)}% match</b>${S.apps[j.id]?`<span class="mute">${S.apps[j.id]}</span>`:`<button data-save="${j.id}">Save</button><button class="go" data-apply="${j.id}">Apply</button>`}</div></article>`).join('');
+}
+function render(){
+const page=['tracker','profile'].includes(location.hash.slice(1))?location.hash.slice(1):'jobs';
+document.querySelectorAll('nav a').forEach(a=>a.hash==='#'+page?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
+if(page==='jobs'){
+view.innerHTML=`<div class="row"><input id="q" aria-label="Job title or keyword" placeholder="Job title (empty uses your skills)" value="${esc(q)}"><input id="place" aria-label="Location" placeholder="City or country" value="${esc(place)}"><button class="go" data-find>Find jobs</button></div><p id="note" role="status"></p><details><summary>Add a post from Facebook, LinkedIn or elsewhere</summary><label>Post text<textarea id="post" rows="4"></textarea></label><label>Link<input id="link"></label><p id="warn" role="alert"></p><button data-add>Save this job</button></details><div id="list"></div>`;
+list();
+}else if(page==='tracker'){
+view.innerHTML=`<div class="board">${STAGES.map(st=>{const c=Object.values(S.seen).filter(j=>S.apps[j.id]===st);return`<section><h3>${st} (${c.length})</h3>${c.map(j=>`<div class="item"><b>${j.title}</b><div class="mute">${j.co}</div><select data-move="${j.id}" aria-label="Stage">${STAGES.map(s=>`<option ${s===st?'selected':''}>${s}</option>`).join('')}<option value="">Remove</option></select>${st==='Saved'?`<button data-apply="${j.id}">Apply</button>`:''}</div>`).join('')}</section>`}).join('')}</div><h3>Which proofs get interviews</h3><ul>${stats()}</ul>`;
+}else{
+const f=(k,l,h='')=>`<label>${l}<input name="${k}" value="${esc(S.profile[k]||'')}" placeholder="${h}"></label>`;
+view.innerHTML=`<h2>Your profile</h2><label>Upload your CV (PDF, DOCX or TXT)<input type="file" id="cv" accept=".pdf,.docx,.txt"></label><p id="cvmsg" role="status"></p><p><a href="/extension.zip" download style="color:var(--blue)">Download the autofill extension</a></p>${f('name','Full name')}${f('email','Email')}${f('phone','Phone')}${f('city','City')}${f('address','Address')}${f('linkedin','LinkedIn link')}${f('github','GitHub or portfolio link')}${f('education','Education','BSc in CSE, your university')}${f('skills','Skills, separated by commas','Python, SQL, Git')}<label>About you<textarea name="about" rows="4">${esc(S.profile.about)}</textarea></label><p class="mute" id="saved">Changes save as you type.</p>`;
+}}
+function apply(id){
+const j=J(id),p=S.profile,proven=j.skills.filter(s=>S.proofs[s]);
+const letter=`Dear ${j.co} team,\n\nI am applying for the ${j.title} position. ${p.education?'My background is '+p.education+'. ':''}${proven.length?'I have attached short task answers for '+proven.join(', ')+'. ':''}${p.about}\n\nThank you for your time.\n${p.name}`;
+dlg.innerHTML=`<h2>${j.title} at ${j.co}</h2><h3>1. Prove it</h3><p>Pass at least one task to apply. Proofs are reused for other jobs.</p><div class="row">${j.skills.filter(s=>TASKS[s]).map(s=>`<button data-prove="${s}" data-job="${id}">${S.proofs[s]?'✓ '+s:'Prove '+s}</button>`).join('')}</div>${proven.map(card).join('')}<h3>2. Apply</h3>${j.url?`<p><a href="${j.url}" target="_blank" rel="noopener">Open the original posting and apply there</a></p>`:''}<label>Full name<input value="${esc(p.name)}"></label><label>Email<input value="${esc(p.email)}"></label><label>Phone<input value="${esc(p.phone)}"></label><label>Cover letter<textarea rows="7">${esc(letter)}</textarea></label><p class="mute">Applymate does not send applications. Copy your details to the source site, then mark it here.</p><div class="row"><button class="go" data-submit="${id}" ${proven.length||!j.skills.some(s=>TASKS[s])?'':'disabled'}>Mark as applied</button><button data-close>Close</button></div>`;
+if(!dlg.open)dlg.showModal();
+}
+const card=s=>`<div class="item"><b>${s} proof</b><pre>${esc(S.proofs[s].answer)}</pre><div class="mute">Why it works: ${esc(S.proofs[s].why)}</div></div>`;
+function task(skill,id){
+const t=TASKS[skill],old=S.proofs[skill]||{answer:'',why:''};
+dlg.innerHTML=`<h2>${skill} task</h2><p>For the ${J(id).title} role at ${J(id).co}:</p><p><b>${t.q}</b></p><label>Your answer<textarea id="ans" rows="5">${esc(old.answer)}</textarea></label><label>Interview question: why does your answer work? (at least 12 words)<textarea id="why" rows="3">${esc(old.why)}</textarea></label><p id="msg" role="status"></p><div class="row"><button class="go" data-check="${skill}" data-job="${id}">Check my answer</button><button data-back="${id}">Back</button></div>`;
+}
+function check(skill,id){
+const t=TASKS[skill],answer=$('#ans').value.trim(),why=$('#why').value.trim();
+if(!t.need.every(r=>r.test(answer)))return $('#msg').textContent='Not yet. Hint: '+t.hint;
+if(why.split(/\s+/).length<12)return $('#msg').textContent='Your answer passes. Now explain it in at least 12 words.';
+S.proofs[skill]={answer,why};save();apply(id);if(location.hash!=='#profile')render();
+}
+function stats(){
+const n={};
+for(const [id,list] of Object.entries(S.sent))for(const s of list){n[s]=n[s]||[0,0];n[s][0]++;if(['Interview','Offer'].includes(S.apps[id]))n[s][1]++}
+return Object.entries(n).map(([s,[a,i]])=>`<li>${s}: attached to ${a}, led to interview or offer ${i}</li>`).join('')||'<li>No proofs sent yet.</li>';
+}
+document.addEventListener('click',e=>{const d=e.target.dataset;
+if(d.save){keep(d.save);S.apps[d.save]='Saved';save();list()}
+if(d.apply)apply(d.apply);
+if(d.prove)task(d.prove,d.job);
+if(d.check)check(d.check,d.job);
+if(d.back)apply(d.back);
+if(d.submit){keep(d.submit);S.apps[d.submit]='Applied';S.sent[d.submit]=J(d.submit).skills.filter(s=>S.proofs[s]);save();dlg.close();render()}
+if('close'in d)dlg.close();
+if('find'in d)find();
+if('add'in d)addPost();
+});
+document.addEventListener('input',e=>{const t=e.target;
+if(t.id==='q')q=t.value;
+if(t.id==='place')place=t.value;
+if(t.name){S.profile[t.name]=t.value;save()}
+});
+document.addEventListener('change',async e=>{const t=e.target;
+if(t.id==='cv'&&t.files[0]){
+try{const found=parseCV(await cvText(t.files[0]),Object.keys(TASKS));
+if(!Object.keys(found).length)throw 0;
+Object.assign(S.profile,found);save();render();$('#cvmsg').textContent='Details added. Please check each one.';
+}catch(err){$('#cvmsg').textContent='Could not read this CV. Type your details below.'}
+}
+if(t.dataset.move){if(t.value)S.apps[t.dataset.move]=t.value;else{delete S.apps[t.dataset.move];delete S.sent[t.dataset.move]}save();render()}
+});
+addEventListener('hashchange',render);render();

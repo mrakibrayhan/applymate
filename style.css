@@ -1,0 +1,23 @@
+:root{--bg:#eef2f7;--card:#fff;--ink:#17233c;--mute:#59647a;--line:#ccd5e3;--blue:#2446c7;--on:#fff;--mark:#ffe45c;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#111827;--card:#1b2436;--ink:#e8edf7;--mute:#9da9bf;--line:#35415a;--blue:#93aaff;--on:#111827;--mark:#6b5b00;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#111827;--card:#1b2436;--ink:#e8edf7;--mute:#9da9bf;--line:#35415a;--blue:#93aaff;--on:#111827;--mark:#6b5b00;color-scheme:dark}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 'Source Sans 3',system-ui,sans-serif}
+header,main{max-width:960px;margin:auto;padding:16px}
+h1,h2,h3{font-family:'Bricolage Grotesque',system-ui,sans-serif;margin:0 0 8px;line-height:1.15}
+h1{font-size:2rem}h3{font-size:1.15rem}
+nav{display:flex;gap:20px;border-bottom:2px solid var(--line)}
+nav a{color:var(--mute);text-decoration:none;padding:8px 0;font-weight:600}
+nav a[aria-current]{color:var(--ink);box-shadow:0 2px var(--blue)}
+input,select,textarea,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px 10px}
+input,textarea{width:100%}
+button{cursor:pointer;font-weight:600}.go{background:var(--blue);border-color:var(--blue);color:var(--on)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row>input{flex:1;min-width:180px;width:auto}
+.job{background:var(--card);border-left:5px solid var(--blue);padding:14px 16px;margin-top:12px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.mute{color:var(--mute)}mark{background:var(--mark);color:inherit;padding:0 4px}
+.tags span,.tags mark{display:inline-block;margin:0 8px 4px 0}
+.board{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.item{background:var(--card);border-radius:8px;padding:10px;margin-bottom:8px}.item select{width:100%;margin-top:6px}
+label{display:block;margin-bottom:10px;font-weight:600}
+dialog{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:10px;width:min(560px,94vw)}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0}button:disabled{opacity:.5;cursor:default}dialog h3{margin-top:14px}

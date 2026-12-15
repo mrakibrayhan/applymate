@@ -37,12 +37,18 @@ def jooble(q, loc):
 def careerjet(q, loc, client):
     """Bangladesh listings. Careerjet requires the visitor's IP, browser and page address."""
     ip, agent, referer = client
-    base = "https://search.api.careerjet.net/v4/query?" + urllib.parse.urlencode(
-        {"locale_code": "en_BD", "keywords": q, "location": loc or "Bangladesh", "page_size": 50, "fragment_size": 400})
-    auth = "Basic " + base64.b64encode((CAREERJET_KEY + ":").encode()).decode()
-    d = get(base + "&" + urllib.parse.urlencode({"user_ip": ip, "user_agent": agent}), 6,
-            headers={"Authorization": auth, "Referer": referer}, cache_as=base)
-    return [job("Careerjet", j.get("title"), j.get("company"), j.get("locations"), j.get("url"), j.get("description")) for j in d.get("jobs", [])]
+    def ask(place):
+        params = {"locale_code": "en_BD", "keywords": q, "page_size": 50, "fragment_size": 400}
+        if place: params["location"] = place  # no location means the whole country
+        base = "https://search.api.careerjet.net/v4/query?" + urllib.parse.urlencode(params)
+        auth = "Basic " + base64.b64encode((CAREERJET_KEY + ":").encode()).decode()
+        return get(base + "&" + urllib.parse.urlencode({"user_ip": ip, "user_agent": agent}), 6,
+                   headers={"Authorization": auth, "Referer": referer}, cache_as=base)
+    place = None if not loc or BD.search(loc) and loc.strip().lower() in ("bangladesh", "বাংলাদেশ") else loc
+    d = ask(place)
+    if d.get("type") == "LOCATIONS" and d.get("locations"):  # several places matched: use the first
+        d = ask(d["locations"][0])
+    return [job("Careerjet", j.get("title"), j.get("company"), j.get("locations") or "Bangladesh", j.get("url"), j.get("description")) for j in d.get("jobs", [])]
 
 def jobicy(q, loc):
     d = get("https://jobicy.com/api/v2/remote-jobs?count=50", 6)
@@ -80,10 +86,12 @@ def fits(j, loc):
 def search(q, loc, skills, client=("", "", "")):
     query = q or (skills[0] if skills else "")
     tasks = [(n, lambda f=f: f(query, loc)) for n, f in (("Jobicy", jobicy), ("Remote OK", remoteok))]
+    if not CAREERJET_KEY: failed_early = ["Careerjet (key missing in Render)"]
+    else: failed_early = []
     if CAREERJET_KEY: tasks.append(("Careerjet", lambda: careerjet(query, loc, client)))
     if JOOBLE_KEY: tasks.append(("Jooble", lambda: jooble(query, loc)))
     tasks += [(s, lambda s=s: greenhouse(s)) for s in GREENHOUSE] + [(s, lambda s=s: lever(s)) for s in LEVER]
-    jobs, failed, seen = [], [], set()
+    jobs, failed, seen = [], list(failed_early), set()
     for name, run in tasks:
         try: found = run()
         except Exception as e:

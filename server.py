@@ -61,7 +61,7 @@ def remoteok(q, loc):
 
 def greenhouse(slug):
     d = get(f"https://boards-api.greenhouse.io/v1/boards/{urllib.parse.quote(slug)}/jobs?content=true", 6)
-    return [job("Company page", j.get("title"), slug, (j.get("location") or {}).get("name"), j.get("absolute_url"), j.get("content")) for j in d.get("jobs", [])]
+    return [job("Company page", j.get("title"), j.get("company_name") or slug, (j.get("location") or {}).get("name"), j.get("absolute_url"), j.get("content")) for j in d.get("jobs", [])]
 
 def lever(slug):
     d = get(f"https://api.lever.co/v0/postings/{urllib.parse.quote(slug)}?mode=json", 6)

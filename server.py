@@ -9,6 +9,8 @@ GREENHOUSE = [s for s in os.getenv("GREENHOUSE", "").split(",") if s]
 LEVER = [s for s in os.getenv("LEVER", "").split(",") if s]
 VOCAB = "HTML,CSS,JavaScript,React,Git,Python,SQL,APIs,Docker,Excel,Statistics,Figma,Research,Prototyping,Java,Algorithms,Node.js".split(",")
 CAREERJET_KEY = os.getenv("CAREERJET_KEY", "")
+NAMES = {"wppproduction": "WPP Production", "geniussportssn": "Genius Sports", "speechify": "Speechify",
+         "applytopopulate": "Populate", "fieldnation": "Field Nation", "welocalize": "Welocalize"}
 CACHE = {}
 
 def get(url, hours, body=None, headers=None, cache_as=None):
@@ -61,11 +63,11 @@ def remoteok(q, loc):
 
 def greenhouse(slug):
     d = get(f"https://boards-api.greenhouse.io/v1/boards/{urllib.parse.quote(slug)}/jobs?content=true", 6)
-    return [job("Company page", j.get("title"), j.get("company_name") or slug, (j.get("location") or {}).get("name"), j.get("absolute_url"), j.get("content")) for j in d.get("jobs", [])]
+    return [job("Company page", j.get("title"), j.get("company_name") or NAMES.get(slug, slug), (j.get("location") or {}).get("name"), j.get("absolute_url"), j.get("content")) for j in d.get("jobs", [])]
 
 def lever(slug):
     d = get(f"https://api.lever.co/v0/postings/{urllib.parse.quote(slug)}?mode=json", 6)
-    return [job("Company page", j.get("text"), slug, (j.get("categories") or {}).get("location"), j.get("hostedUrl"), j.get("descriptionPlain")) for j in d]
+    return [job("Company page", j.get("text"), NAMES.get(slug, slug), (j.get("categories") or {}).get("location"), j.get("hostedUrl"), j.get("descriptionPlain")) for j in d]
 
 def has(word, text):
     return re.search(r"(?<![\w.])" + re.escape(word) + r"(?![\w+#])", text, re.I) is not None
@@ -98,6 +100,7 @@ def search(q, loc, skills, client=("", "", "")):
             print(name, "failed:", type(e).__name__, getattr(e, "code", ""), flush=True); failed.append(name); continue
         for j in found:
             full = j["title"] + " " + j.pop("text")
+            j["text"] = full[:1500]
             key = (j["title"].lower(), j["co"].lower())
             # drop jobs that are not open to the asked place
             if key in seen or not fits(j, loc): continue
@@ -109,7 +112,7 @@ def search(q, loc, skills, client=("", "", "")):
     jobs.sort(key=lambda x: x[:2], reverse=True)
     return {"jobs": [x[2] for x in jobs[:100]], "failed": failed}
 
-FILES = {"/": "index.html", "/index.html": "index.html", "/style.css": "style.css", "/app.js": "app.js", "/tasks.js": "tasks.js", "/cv.js": "cv.js", "/scam.js": "scam.js", "/extension.zip": "extension.zip"}
+FILES = {"/": "index.html", "/index.html": "index.html", "/style.css": "style.css", "/app.js": "app.js", "/tasks.js": "tasks.js", "/cv.js": "cv.js", "/scam.js": "scam.js", "/eligibility.js": "eligibility.js", "/extension.zip": "extension.zip"}
 TYPES = {"html": "text/html", "css": "text/css", "js": "text/javascript", "zip": "application/zip"}
 ROOT = os.path.dirname(os.path.abspath(__file__))
 
@@ -124,15 +127,6 @@ class Handler(BaseHTTPRequestHandler):
                       self.headers.get("User-Agent", ""), self.headers.get("Referer", ""))
             found = search(p.get("q", "")[:80].strip(), p.get("loc", "")[:60].strip(), skills, client)
             return self.send(json.dumps(found).encode(), "application/json")
-        if url.path == "/api/myip":  # temporary: delete after Careerjet is set up
-            ips = []
-            for _ in range(6):
-                try:
-                    with urllib.request.urlopen(urllib.request.Request("https://api.ipify.org", headers={"Connection": "close"}), timeout=10) as r:
-                        ips.append(r.read().decode())
-                except Exception as e:
-                    ips.append("error " + type(e).__name__)
-            return self.send(json.dumps(sorted(set(ips))).encode(), "application/json")
         name = FILES.get(url.path)
         if not name: return self.send(b"Not found", "text/plain", 404)
         with open(os.path.join(ROOT, name), "rb") as f: self.send(f.read(), TYPES[name.split(".")[-1]])

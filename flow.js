@@ -52,7 +52,7 @@ function showReady(id) {
   dlg.innerHTML = `<h2>${j.title}</h2><p class="mute">${j.co}${j.place ? ', ' + j.place : ''}. Only the first part of the description is available here, so some rules may be missing.</p>${readiness(j.title, j.text || '', j.url, id)}<div class="row sec">${S.apps[id] ? '' : `<button data-save="${id}">Save to tracker</button>`}<button data-close>Close</button></div>`;
   dlg.showModal();
 }
-function card(j, why = '') {
+function jobCard(j, why = '') {
   const p = score(j), ini = (j.co.replace(/&\w+;/g, '')[0] || '?').toUpperCase();
   return `<article class="job"><div class="logo" aria-hidden="true">${ini}</div><div class="body"><h3>${j.title}</h3><div class="meta">${j.co}${j.place ? ', ' + j.place : ''}. Source: ${j.url ? `<a href="${j.url}" target="_blank" rel="noopener">${j.type}</a>` : j.type}</div><div class="tags">${j.skills.map(s => has(s) ? `<mark>${s}${S.proofs[s] ? ' ✓' : ''}</mark>` : `<span>${s}</span>`).join('')}</div>${why}</div><div class="acts"><span class="pct ${p >= 60 ? 'hi' : p >= 30 ? 'mid' : 'lo'}">${p}% match</span><button class="go" data-elig="${j.id}">Check &amp; apply</button><button data-apply="${j.id}">Apply with proof</button>${S.apps[j.id] ? `<span class="chip">${S.apps[j.id]}</span>` : `<button data-save="${j.id}">Save</button>`}</div></article>`;
 }
@@ -72,6 +72,6 @@ async function todays5() {
     }
     picks.sort((a, b) => b.got.length - a.got.length || score(b.j) - score(a.j));
     const top = picks.slice(0, 5);
-    out.innerHTML = `<section class="today"><h2>Today’s 5</h2><p class="mute">Checked ${JOBS.length} jobs. Skipped ${skipped} that failed a rule or showed warning signs.</p>${top.length ? top.map(p => { const ok = p.e.rules.filter(r => r.status === 'pass').length; return card(p.j, `<p class="why">✓ Matches ${p.got.length} of your skills${p.got.length ? ' (' + p.got.join(', ') + ')' : ''}. ${ok ? 'Meets ' + ok + ' rule' + (ok > 1 ? 's' : '') + ' we could read.' : 'No rules could be read, so check the original.'} No scam warning signs found.</p>`); }).join('') : '<p>No jobs passed the checks today. Try a broader location or add more skills.</p>'}</section>`;
+    out.innerHTML = `<section class="today"><h2>Today’s 5</h2><p class="mute">Checked ${JOBS.length} jobs. Skipped ${skipped} that failed a rule or showed warning signs.</p>${top.length ? top.map(p => { const ok = p.e.rules.filter(r => r.status === 'pass').length; return jobCard(p.j, `<p class="why">✓ Matches ${p.got.length} of your skills${p.got.length ? ' (' + p.got.join(', ') + ')' : ''}. ${ok ? 'Meets ' + ok + ' rule' + (ok > 1 ? 's' : '') + ' we could read.' : 'No rules could be read, so check the original.'} No scam warning signs found.</p>`); }).join('') : '<p>No jobs passed the checks today. Try a broader location or add more skills.</p>'}</section>`;
   } catch (e) { out.innerHTML = '<div class="panel">Search failed. Check your connection and try again.</div>'; }
 }

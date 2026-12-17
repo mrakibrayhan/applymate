@@ -38,7 +38,7 @@ keep(JOBS[0].id);S.apps[JOBS[0].id]='Saved';save();render();
 }
 function list(){
 $('#note').textContent=note;
-$('#list').innerHTML=JOBS.map(j=>card(j)).join('');
+$('#list').innerHTML=JOBS.map(j=>jobCard(j)).join('');
 $('#list').hidden=!JOBS.length;
 }
 const sel=(k,l,o)=>`<label>${l}<select name="${k}">${o.map(([v,t])=>`<option value="${v}" ${(S.profile[k]||o[0][0])===v?'selected':''}>${t}</option>`).join('')}</select></label>`;

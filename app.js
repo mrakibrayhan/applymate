@@ -1,6 +1,6 @@
 let JOBS=[],note='Add your skills in Profile, then press Find jobs.';
 const J=id=>JOBS.find(j=>j.id===id)||S.seen[id];
-const keep=id=>S.seen[id]=J(id);
+const keep=id=>{const j=J(id);if(j)S.seen[id]=j};
 let S={profile:{name:'',email:'',phone:'',education:'',skills:'',about:''},apps:{},proofs:{},sent:{},seen:{}};
 try{const d=JSON.parse(localStorage.getItem('applymate'));if(d)S={...S,...d}}catch(e){}
 const save=()=>{try{localStorage.setItem('applymate',JSON.stringify(S))}catch(e){}window.dispatchEvent(new Event('applymate-saved'))};
@@ -14,7 +14,7 @@ let q='',place='Bangladesh';
 
 const safe=j=>({...j,title:esc(j.title),co:esc(j.co),place:esc(j.place),type:esc(j.type),url:/^https?:/i.test(j.url)?esc(j.url):'',skills:j.skills.map(esc)});
 async function find(){
-note='Searching…';list();
+note='Searching…';if($('#today'))$('#today').innerHTML='';list();
 try{
 const r=await fetch('/api/jobs?'+new URLSearchParams({q,loc:place,skills:S.profile.skills}));
 if(!r.ok)throw 0;
@@ -38,17 +38,18 @@ keep(JOBS[0].id);S.apps[JOBS[0].id]='Saved';save();render();
 }
 function list(){
 $('#note').textContent=note;
-$('#list').innerHTML=JOBS.map(j=>`<article class="job"><div><h3>${j.title}</h3><div class="mute">${j.co}, ${j.place}. Source: ${j.url?`<a href="${j.url}" target="_blank" rel="noopener">${j.type}</a>`:j.type}</div><div class="tags">${j.skills.map(s=>has(s)?`<mark>${s}</mark>`:`<span>${s}</span>`).join('')}</div></div><div class="row"><b>${score(j)}% match</b><button data-elig="${j.id}">Eligible?</button>${S.apps[j.id]?`<span class="mute">${S.apps[j.id]}</span>`:`<button data-save="${j.id}">Save</button><button class="go" data-apply="${j.id}">Apply</button>`}</div></article>`).join('');
+$('#list').innerHTML=JOBS.map(j=>card(j)).join('');
+$('#list').hidden=!JOBS.length;
 }
 const sel=(k,l,o)=>`<label>${l}<select name="${k}">${o.map(([v,t])=>`<option value="${v}" ${(S.profile[k]||o[0][0])===v?'selected':''}>${t}</option>`).join('')}</select></label>`;
 function render(){
 const page=['tracker','profile'].includes(location.hash.slice(1))?location.hash.slice(1):'jobs';
 document.querySelectorAll('nav a').forEach(a=>a.hash==='#'+page?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
 if(page==='jobs'){
-view.innerHTML=`<div class="row"><input id="q" aria-label="Job title or keyword" placeholder="Job title (empty uses your skills)" value="${esc(q)}"><input id="place" aria-label="Location" placeholder="City or country" value="${esc(place)}"><button class="go" data-find>Find jobs</button></div><p id="note" role="status"></p><details><summary>Add a post from Facebook, LinkedIn or elsewhere</summary><label>Post text<textarea id="post" rows="4"></textarea></label><label>Link<input id="link"></label><p id="warn" role="alert"></p><button data-add>Save this job</button></details><details><summary>Check eligibility for a circular</summary><label>Sample or your own<select id="sample"><option value="">Choose a sample circular (made up)</option>${SAMPLES.map((s,i)=>`<option value="${i}">${s.name}</option>`).join('')}</select></label><label>Circular rules (paste the text)<textarea id="ctext" rows="5"></textarea></label><label>Cut-off date for age (empty means today)<input type="date" id="cutoff"></label><button class="go" data-checkc>Check</button><div id="cres" role="status"></div></details><div id="list"></div>`;
+view.innerHTML=`<section class="hero"><h1>Find jobs you can actually apply for</h1><p>Matched to your skills, checked against the rules, and screened for scam warning signs.</p><div class="search"><input id="q" aria-label="Job title or skill" placeholder="Job title or skill, for example accountant" value="${esc(q)}"><input id="place" aria-label="Location" placeholder="City or country" value="${esc(place)}"><button class="go" data-find>Search</button></div><div class="row" style="margin-top:10px"><button data-today>Build my Today’s 5</button></div></section><p id="note" role="status" class="mute"></p><div id="today"></div><details class="panel"><summary>Turn a circular into an application plan</summary><label>Sample or your own<select id="sample"><option value="">Choose a sample circular (made up)</option>${SAMPLES.map((s,i)=>`<option value="${i}">${s.name}</option>`).join('')}</select></label><label>Circular text<textarea id="ctext" rows="6"></textarea></label><label>Job title (optional)<input id="ctitle"></label><label>Cut-off date for age (empty means today)<input type="date" id="cutoff"></label><button class="go" data-ready>Make me apply-ready</button><div id="cres" role="status"></div></details><details class="panel"><summary>Add a post from Facebook, LinkedIn or elsewhere</summary><label>Post text<textarea id="post" rows="4"></textarea></label><label>Link<input id="link"></label><p id="warn" role="alert"></p><button data-add>Save this job</button></details><div id="list" class="list"></div>`;
 list();
 }else if(page==='tracker'){
-view.innerHTML=`<div class="board">${STAGES.map(st=>{const c=Object.values(S.seen).filter(j=>S.apps[j.id]===st);return`<section><h3>${st} (${c.length})</h3>${c.map(j=>`<div class="item"><b>${j.title}</b><div class="mute">${j.co}</div><select data-move="${j.id}" aria-label="Stage">${STAGES.map(s=>`<option ${s===st?'selected':''}>${s}</option>`).join('')}<option value="">Remove</option></select>${st==='Saved'?`<button data-apply="${j.id}">Apply</button>`:''}</div>`).join('')}</section>`}).join('')}</div><h3>Which proofs get interviews</h3><ul>${stats()}</ul>`;
+view.innerHTML=`<div class="board">${STAGES.map(st=>{const c=Object.values(S.seen).filter(j=>S.apps[j.id]===st);return`<section><h3>${st} (${c.length})</h3>${c.map(j=>`<div class="item"><b>${j.title}</b><div class="mute">${j.co}${j.deadline?' · due '+j.deadline+daysLeft(j.deadline):''}</div><select data-move="${j.id}" aria-label="Stage">${STAGES.map(s=>`<option ${s===st?'selected':''}>${s}</option>`).join('')}<option value="">Remove</option></select>${st==='Saved'?`<button data-apply="${j.id}">Apply</button>`:''}</div>`).join('')}</section>`}).join('')}</div><h3>Which proofs get interviews</h3><ul>${stats()}</ul>`;
 }else{
 const f=(k,l,h='')=>`<label>${l}<input name="${k}" value="${esc(S.profile[k]||'')}" placeholder="${h}"></label>`;
 view.innerHTML=`<h2>Your profile</h2><label>Upload your CV (PDF, DOCX or TXT)<input type="file" id="cv" accept=".pdf,.docx,.txt"></label><p id="cvmsg" role="status"></p><p><a href="/extension.zip" download style="color:var(--blue)">Download the autofill extension</a></p>${f('name','Full name')}${f('email','Email')}${f('phone','Phone')}${f('city','City')}${f('address','Address')}${f('linkedin','LinkedIn link')}${f('github','GitHub or portfolio link')}${f('education','Education','BSc in CSE, your university')}${f('skills','Skills, separated by commas','Python, SQL, Git')}<h3>Eligibility details</h3><p class="mute">These stay in your browser and are used only to check circulars.</p><label>Date of birth<input type="date" name="dob" value="${esc(S.profile.dob||'')}"></label><label>CGPA or GPA<input name="cgpa" value="${esc(S.profile.cgpa||'')}" placeholder="3.40"></label>${sel('scale','CGPA scale',[['4','Out of 4'],['5','Out of 5']])}<label>Years of work experience<input name="exp" value="${esc(S.profile.exp||'')}" placeholder="0"></label>${sel('gender','Gender',[['','Prefer not to say'],['female','Female'],['male','Male']])}${sel('third','Third division or class in any exam?',[['','Not answered'],['no','No'],['yes','Yes']])}${sel('quota','Quota age relaxation',[['no','No or not sure'],['yes','Yes, I may qualify']])}<label>About you<textarea name="about" rows="4">${esc(S.profile.about)}</textarea></label><p class="mute" id="saved">Changes save as you type.</p>`;
@@ -76,7 +77,7 @@ for(const [id,list] of Object.entries(S.sent))for(const s of list){n[s]=n[s]||[0
 return Object.entries(n).map(([s,[a,i]])=>`<li>${s}: attached to ${a}, led to interview or offer ${i}</li>`).join('')||'<li>No proofs sent yet.</li>';
 }
 const mark={pass:'✓',fail:'✗',unknown:'?'};
-const resultHTML=r=>`<p><b>${r.verdict}</b></p><ul style="list-style:none;padding:0">${r.rules.map(x=>`<li>${mark[x.status]} <b>${x.label}</b>: ${esc(x.note)}</li>`).join('')}</ul><p class="mute">This is a guide from simple text rules. Read the original circular. It does not promise you can apply or will be selected.</p>`;
+const resultHTML=r=>`<p><b>${r.verdict}</b></p><ul class="res">${r.rules.map(x=>`<li class="${x.status}">${mark[x.status]} <b>${x.label}</b>: ${esc(x.note)}</li>`).join('')}</ul><p class="mute">This is a guide from simple text rules. Read the original circular. It does not promise you can apply or will be selected.</p>`;
 function showElig(id){
 const j=J(id),r=checkEligibility(j.title+'. '+(j.text||''),S.profile,new Date());
 dlg.innerHTML=`<h2>${j.title}</h2>${resultHTML(r)}<p class="mute">Only the first part of the description is available here, so some rules may be missing.</p>${j.url?`<p><a href="${j.url}" target="_blank" rel="noopener">Open the original posting</a></p>`:''}<button data-close>Close</button>`;
@@ -95,8 +96,12 @@ if(d.back)apply(d.back);
 if(d.submit){keep(d.submit);S.apps[d.submit]='Applied';S.sent[d.submit]=J(d.submit).skills.filter(s=>S.proofs[s]);save();dlg.close();render()}
 if('close'in d)dlg.close();
 if('find'in d)find();
-if(d.elig)showElig(d.elig);
-if('checkc'in d)checkCircular();
+if(d.elig)showReady(d.elig);
+if('today'in d)todays5();
+if('savec'in d&&pending){S.seen[pending.id]=pending;S.apps[pending.id]='Saved';save();$('#cres').insertAdjacentHTML('beforeend','<p class="why">Saved to your tracker.</p>')}
+if(d.mailed&&J(d.mailed)){keep(d.mailed);S.apps[d.mailed]='Applied';save()}
+if(d.mailed&&pending&&d.mailed===pending.id){S.seen[pending.id]=pending;S.apps[pending.id]='Applied';save()}
+if('ready'in d)readyFromForm();
 if('add'in d)addPost();
 });
 document.addEventListener('input',e=>{const t=e.target;

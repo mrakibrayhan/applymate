@@ -112,7 +112,7 @@ def search(q, loc, skills, client=("", "", "")):
     jobs.sort(key=lambda x: x[:2], reverse=True)
     return {"jobs": [x[2] for x in jobs[:100]], "failed": failed}
 
-FILES = {"/": "index.html", "/index.html": "index.html", "/style.css": "style.css", "/app.js": "app.js", "/tasks.js": "tasks.js", "/cv.js": "cv.js", "/scam.js": "scam.js", "/eligibility.js": "eligibility.js", "/extension.zip": "extension.zip"}
+FILES = {"/": "index.html", "/index.html": "index.html", "/style.css": "style.css", "/app.js": "app.js", "/tasks.js": "tasks.js", "/cv.js": "cv.js", "/scam.js": "scam.js", "/eligibility.js": "eligibility.js", "/flow.js": "flow.js", "/extension.zip": "extension.zip"}
 TYPES = {"html": "text/html", "css": "text/css", "js": "text/javascript", "zip": "application/zip"}
 ROOT = os.path.dirname(os.path.abspath(__file__))
 

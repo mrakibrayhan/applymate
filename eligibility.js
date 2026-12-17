@@ -1,10 +1,10 @@
 // "Am I eligible?": reads simple rules from circular text and compares them with the user's details.
 // These are text patterns, not understanding. Anything it cannot read is reported as "?".
 const SAMPLES = [
-  { name: 'Sample: Bank trainee officer', text: 'Age: maximum 30 years as on the cut-off date.\nMinimum CGPA 3.00 out of 4.00 in graduation.\nNo third division or class in any examination.' },
-  { name: 'Sample: Accounts officer', text: 'Age limit 35 years.\nAt least 3 years of experience in accounting.\nMinimum CGPA 2.50 out of 5.00.\nCandidates with third class are not eligible.' },
+  { name: 'Sample: Bank trainee officer', text: 'Age: maximum 30 years as on the cut-off date.\nMinimum CGPA 3.00 out of 4.00 in graduation.\nNo third division or class in any examination.\nSend your CV and photo to careers@example.com with subject: Application for Trainee Officer.\nDeadline: 31 January 2027.' },
+  { name: 'Sample: Accounts officer', text: 'Age limit 35 years.\nAt least 3 years of experience in accounting.\nMinimum CGPA 2.50 out of 5.00.\nCandidates with third class are not eligible.\nApply by email to hr@example.com. Last date: 15 February 2027. Attach certificates and experience certificate.' },
   { name: 'Sample: Female graphic designer', text: 'Female candidates only.\nAge up to 28 years.\nMinimum 2 years experience in design.\nPortfolio required.' },
-  { name: 'Sample: Government assistant officer', text: 'Age: 30 years (32 years for quota candidates).\nMinimum CGPA 3.00 out of 5.00 in graduation.\nNo third division or class in any examination.' },
+  { name: 'Sample: Government assistant officer', text: 'Age: 30 years (32 years for quota candidates).\nMinimum CGPA 3.00 out of 5.00 in graduation.\nNo third division or class in any examination.\nLast date of application: 28 February 2027. Attach NID copy and passport-size photo.' },
   { name: 'Sample: Customer support (fresh graduates)', text: 'Fresh graduates may apply.\nAge up to 27 years.\nGood English and Bangla communication.' }
 ];
 function completedYears(dob, on) {

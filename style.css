@@ -52,3 +52,4 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0}
 footer{padding-top:10px;padding-bottom:30px;color:var(--mute);font-size:.9rem}
 @media(max-width:560px){.job{flex-wrap:wrap}.acts{flex-direction:row;align-items:center;width:100%}nav a{padding:8px 10px}}
 @media(prefers-reduced-motion:no-preference){button{transition:border-color .15s}}
+label>select{display:block;margin-top:4px;font-weight:400}

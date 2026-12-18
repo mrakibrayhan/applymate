@@ -13,7 +13,7 @@ SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
 SUPABASE_KEY = os.getenv("SUPABASE_KEY", "")
 RATE, POSTS = {}, [0, []]
 NAMES = {"wppproduction": "WPP Production", "geniussportssn": "Genius Sports", "speechify": "Speechify",
-         "applytopopulate": "Populate", "fieldnation": "Field Nation", "welocalize": "Welocalize"}
+         "applytopopulate": "Populate", "fieldnation": "Field Nation", "augmedix": "Augmedix"}
 CACHE = {}
 
 def get(url, hours, body=None, headers=None, cache_as=None):

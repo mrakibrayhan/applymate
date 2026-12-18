@@ -49,12 +49,12 @@ function readyFromForm() {
 }
 function showReady(id) {
   const j = J(id);
-  dlg.innerHTML = `<h2>${j.title}</h2><p class="mute">${j.co}${j.place ? ', ' + j.place : ''}. Only the first part of the description is available here, so some rules may be missing.</p>${readiness(j.title, j.text || '', j.url, id)}<div class="row sec">${S.apps[id] ? '' : `<button data-save="${id}">Save to tracker</button>`}<button data-close>Close</button></div>`;
+  dlg.innerHTML = `<h2>${j.title}</h2><p class="mute">${j.co}${j.place ? ', ' + j.place : ''}. Only the first part of the description is available here, so some rules may be missing.</p>${readiness(j.title, j.text || '', j.url, id)}<div class="row sec">${S.apps[id] ? '' : `<button data-save="${id}">Save to tracker</button>`}${inQueue(id) ? '' : `<button data-qadd="${id}">Add to queue</button>`}<button data-close>Close</button></div>`;
   dlg.showModal();
 }
 function jobCard(j, why = '') {
   const p = score(j), ini = (j.co.replace(/&\w+;/g, '')[0] || '?').toUpperCase();
-  return `<article class="job"><div class="logo" aria-hidden="true">${ini}</div><div class="body"><h3>${j.title}</h3><div class="meta">${j.co}${j.place ? ', ' + j.place : ''}. Source: ${j.url ? `<a href="${j.url}" target="_blank" rel="noopener">${j.type}</a>` : j.type}</div><div class="tags">${j.skills.map(s => has(s) ? `<mark>${s}${S.proofs[s] ? ' ✓' : ''}</mark>` : `<span>${s}</span>`).join('')}</div>${why}</div><div class="acts"><span class="pct ${p >= 60 ? 'hi' : p >= 30 ? 'mid' : 'lo'}">${p}% match</span><button class="go" data-elig="${j.id}">Check &amp; apply</button><button data-apply="${j.id}">Apply with proof</button>${S.apps[j.id] ? `<span class="chip">${S.apps[j.id]}</span>` : `<button data-save="${j.id}">Save</button>`}${j.rid ? `<button data-report="${j.rid}">Report</button>` : ''}</div></article>`;
+  return `<article class="job"><div class="logo" aria-hidden="true">${ini}</div><div class="body"><h3>${j.title}</h3><div class="meta">${j.co}${j.place ? ', ' + j.place : ''}. Source: ${j.url ? `<a href="${j.url}" target="_blank" rel="noopener">${j.type}</a>` : j.type}</div><div class="tags">${j.skills.map(s => has(s) ? `<mark>${s}${S.proofs[s] ? ' ✓' : ''}</mark>` : `<span>${s}</span>`).join('')}</div>${why}</div><div class="acts"><span class="pct ${p >= 60 ? 'hi' : p >= 30 ? 'mid' : 'lo'}">${p}% match</span><button class="go" data-elig="${j.id}">Check &amp; apply</button><button data-apply="${j.id}">Apply with proof</button>${S.apps[j.id] ? `<span class="chip">${S.apps[j.id]}</span>` : `<button data-save="${j.id}">Save</button>`}${todayIds.includes(j.id) && !inQueue(j.id) ? `<button data-qadd="${j.id}">Add to queue</button>` : ''}${j.rid ? `<button data-report="${j.rid}">Report</button>` : ''}</div></article>`;
 }
 async function todays5() {
   const out = $('#today'), sk = mine().slice(0, 3);
@@ -72,6 +72,46 @@ async function todays5() {
     }
     picks.sort((a, b) => b.got.length - a.got.length || score(b.j) - score(a.j));
     const top = picks.slice(0, 5);
-    out.innerHTML = `<section class="today"><h2>Today’s 5</h2><p class="mute">Checked ${JOBS.length} jobs. Skipped ${skipped} that failed a rule or showed warning signs.</p>${top.length ? top.map(p => { const ok = p.e.rules.filter(r => r.status === 'pass').length; return jobCard(p.j, `<p class="why">✓ Matches ${p.got.length} of your skills${p.got.length ? ' (' + p.got.join(', ') + ')' : ''}. ${ok ? 'Meets ' + ok + ' rule' + (ok > 1 ? 's' : '') + ' we could read.' : 'No rules could be read, so check the original.'} No scam warning signs found.</p>`); }).join('') : '<p>No jobs passed the checks today. Try a broader location or add more skills.</p>'}</section>`;
+    todayIds = top.map(p => p.j.id);
+    out.innerHTML = `<section class="today"><h2>Today’s 5</h2><p class="mute">Checked ${JOBS.length} jobs. Skipped ${skipped} that failed a rule or showed warning signs.</p>${top.length ? '<div class="row" style="margin-bottom:6px"><button data-qall>Add all to queue</button></div>' : ''}${top.length ? top.map(p => { const ok = p.e.rules.filter(r => r.status === 'pass').length; return jobCard(p.j, `<p class="why">✓ Matches ${p.got.length} of your skills${p.got.length ? ' (' + p.got.join(', ') + ')' : ''}. ${ok ? 'Meets ' + ok + ' rule' + (ok > 1 ? 's' : '') + ' we could read.' : 'No rules could be read, so check the original.'} No scam warning signs found.</p>`); }).join('') : '<p>No jobs passed the checks today. Try a broader location or add more skills.</p>'}</section>`;
   } catch (e) { out.innerHTML = '<div class="panel">Search failed. Check your connection and try again.</div>'; }
 }
+
+// ---- Apply queue, helpers, search links, info pages ----
+const CONTACT = '';  // put a contact email here to show it on the Privacy page
+let todayIds = [];
+const inQueue = id => S.queue.includes(id);
+function markApplied(id) {
+  if (!J(id) && pending && pending.id === id) S.seen[id] = pending; else keep(id);
+  S.apps[id] = 'Applied';
+  const t = new Date().toISOString().slice(0, 10);
+  if (S.day.date !== t) S.day = { date: t, n: 0 };
+  S.day.n++; save();
+}
+const appliedToday = () => (S.day && S.day.date === new Date().toISOString().slice(0, 10)) ? S.day.n : 0;
+function queueAdd(id) {
+  const j = J(id); if (!j) return;
+  S.seen[id] = j; if (!S.queue.includes(id)) S.queue.push(id);
+  if (!S.apps[id]) S.apps[id] = 'Saved'; save();
+}
+function queueHTML() {
+  const open = S.queue.filter(id => S.seen[id] && S.apps[id] === 'Saved');
+  const n = appliedToday(), lim = +S.limit || 5;
+  const head = `<h2>Apply queue</h2><p class="mute">Jobs you chose to apply to, with everything prepared. You check each one and press send yourself. Applymate never sends an application for you.</p><div class="panel"><label>Daily limit<input type="number" min="1" max="30" id="limit" value="${lim}"></label><p class="${n >= lim ? 'warn' : 'mute'}">${n >= lim ? `You have reached today’s limit of ${lim}. Careful applications work better than many rushed ones.` : `Applied today: ${n} of ${lim}`}</p></div>`;
+  if (!open.length) return head + '<div class="panel">Nothing in the queue yet. Add jobs from Today’s 5, or from the Check &amp; apply window of any job.</div>';
+  return head + open.map(id => {
+    const j = S.seen[id], text = j.text || '', r = checkEligibility(rawText(j.title) + '. ' + text, S.profile, new Date());
+    const unread = !r.rules.length, flags = scamCheck(text);
+    return `<article class="item"><h3>${j.title}</h3><div class="meta">${j.co}${j.deadline ? ' · due ' + j.deadline + daysLeft(j.deadline) : ''}</div>${flags.length ? '<div class="warn">Warning signs found. Read the original carefully.</div>' : ''}${unread ? '<p class="mute">The rules for this job could not be read. Check the original posting first.</p><label><input type="checkbox" data-qok> I have read the original posting</label>' : `<p class="why">${esc(r.verdict)}</p>`}${emailLinks(j.title, text, id) || (j.url ? `<p><a href="${j.url}" target="_blank" rel="noopener">Open the original posting and apply there</a></p>` : '')}<div class="row"><button class="go" data-qdone="${id}" ${unread ? 'disabled' : ''}>I applied</button><button data-qrm="${id}">Remove</button></div></article>`;
+  }).join('');
+}
+function linksHTML() {
+  const raw = (q || mine().slice(0, 2).join(' ') || 'jobs').trim(), loc = place || 'Bangladesh';
+  const k = encodeURIComponent(raw), l = encodeURIComponent(loc), g = s => 'https://www.google.com/search?q=' + encodeURIComponent(s);
+  const a = (u, t) => `<a href="${u}" target="_blank" rel="noopener">${t}</a>`;
+  return 'Also search on: ' + [a(`https://www.linkedin.com/jobs/search/?keywords=${k}&location=${l}`, 'LinkedIn'), a(`https://www.google.com/search?q=${k}+jobs+${l}&ibp=htl;jobs`, 'Google Jobs'),
+    a(g(`site:facebook.com ${raw} job circular ${loc}`), 'Facebook posts'), a(g(`site:bdjobs.com ${raw} ${loc}`), 'BDJobs')].join(' · ') + '. These open in a new tab and show their own results.';
+}
+function updateLinks() { const el = $('#slinks'); if (el) el.innerHTML = linksHTML(); }
+const howHTML = () => `<div class="prose"><h2>How Applymate works</h2><ol><li><b>Set up your profile once.</b> Upload your CV or type your details. They stay in your browser.</li><li><b>Find jobs.</b> Search, or press Today’s 5 to get the best matches, already checked against your details.</li><li><b>Check &amp; apply.</b> For any job or pasted circular you see if you meet the rules, the deadline, the documents to prepare, and any scam warning signs.</li><li><b>Apply yourself.</b> Open the prepared email draft or the original posting. You review and send. Applymate never sends an application for you.</li><li><b>Keep track.</b> Use the Queue for jobs to apply to, and the Tracker for where each application stands.</li></ol><h3>What it does not do</h3><p class="mute">It can’t promise a job or tell you a job is safe. Its eligibility check reads simple text rules and can miss or misread them, so always read the original notice.</p></div>`;
+const privacyHTML = () => `<div class="prose"><h2>Privacy</h2><h3>Stays in your browser</h3><p>Your profile (including date of birth, CGPA and other eligibility details), tracker, queue and task answers are saved only in your browser. Your CV file is read in your browser and is not uploaded. To delete this data, clear this site’s data in your browser settings. The Chrome extension keeps a copy of your profile inside the extension until you remove it.</p><h3>What our server receives</h3><p>When you search, the server receives your search words, location and skills to find matching jobs. The job source Careerjet also receives your IP address and browser details, as its rules require. Our hosting provider may keep ordinary server logs.</p><h3>Shared posts</h3><p>A job you share is stored in a database and shown to everyone for 30 days. Don’t include private details. ${CONTACT ? 'To ask for removal, contact ' + esc(CONTACT) + '.' : 'To ask for a post to be removed, use its Report button.'}</p><h3>Other</h3><p>We have no accounts, ads or tracking of our own. When you upload a CV, a small reading tool loads from Cloudflare’s cdnjs, and the page fonts load from Google Fonts. Job listings come from Careerjet, company career pages and remote job boards, and link to the original posting.</p></div>`;

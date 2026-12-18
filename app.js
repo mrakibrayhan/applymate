@@ -2,7 +2,7 @@ let JOBS=[],note='Add your skills in Profile, then press Find jobs.';
 let COMM=[];
 const J=id=>JOBS.find(j=>j.id===id)||COMM.find(j=>j.id===id)||S.seen[id];
 const keep=id=>{const j=J(id);if(j)S.seen[id]=j};
-let S={profile:{name:'',email:'',phone:'',education:'',skills:'',about:''},apps:{},proofs:{},sent:{},seen:{}};
+let S={profile:{name:'',email:'',phone:'',education:'',skills:'',about:''},apps:{},proofs:{},sent:{},seen:{},queue:[],day:{},limit:5};
 try{const d=JSON.parse(localStorage.getItem('applymate'));if(d)S={...S,...d}}catch(e){}
 const save=()=>{try{localStorage.setItem('applymate',JSON.stringify(S))}catch(e){}window.dispatchEvent(new Event('applymate-saved'))};
 const $=s=>document.querySelector(s),view=$('#view'),dlg=$('#dlg');
@@ -54,11 +54,14 @@ $('#list').hidden=!JOBS.length;
 }
 const sel=(k,l,o)=>`<label>${l}<select name="${k}">${o.map(([v,t])=>`<option value="${v}" ${(S.profile[k]||o[0][0])===v?'selected':''}>${t}</option>`).join('')}</select></label>`;
 function render(){
-const page=['tracker','profile'].includes(location.hash.slice(1))?location.hash.slice(1):'jobs';
+const page=['queue','tracker','profile','how','privacy'].includes(location.hash.slice(1))?location.hash.slice(1):'jobs';
 document.querySelectorAll('nav a').forEach(a=>a.hash==='#'+page?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
 if(page==='jobs'){
-view.innerHTML=`<section class="hero"><h1>Find jobs you can actually apply for</h1><p>Matched to your skills, checked against the rules, and screened for scam warning signs.</p><div class="search"><input id="q" aria-label="Job title or skill" placeholder="Job title or skill, for example accountant" value="${esc(q)}"><input id="place" aria-label="Location" placeholder="City or country" value="${esc(place)}"><button class="go" data-find>Search</button></div><div class="row" style="margin-top:10px"><button data-today>Build my Today’s 5</button></div></section><p id="note" role="status" class="mute"></p><div id="today"></div><details class="panel"><summary>Turn a circular into an application plan</summary><label>Sample or your own<select id="sample"><option value="">Choose a sample circular (made up)</option>${SAMPLES.map((s,i)=>`<option value="${i}">${s.name}</option>`).join('')}</select></label><label>Circular text<textarea id="ctext" rows="6"></textarea></label><label>Job title (optional)<input id="ctitle"></label><label>Cut-off date for age (empty means today)<input type="date" id="cutoff"></label><button class="go" data-ready>Make me apply-ready</button><div id="cres" role="status"></div></details><details class="panel"><summary>Share a job with everyone</summary><p class="mute">Found a job on Facebook, LinkedIn or a notice board? Share it here. Everyone can see it for 30 days. Posts that ask for money are not accepted.</p><label>Job title<input id="ptitle" maxlength="120"></label><label>Company<input id="pco" maxlength="80"></label><label>Location<input id="pplace" maxlength="80" placeholder="Dhaka"></label><label>Details (rules, deadline, how to apply)<textarea id="post" rows="5"></textarea></label><label>Apply email or phone (optional)<input id="pcontact" maxlength="120"></label><label>Link to the original (optional)<input id="link"></label><p id="warn" role="alert"></p><button class="go" data-add>Share this job</button></details><section id="shared"></section><div id="list" class="list"></div>`;
-list();loadShared();
+view.innerHTML=`<section class="hero"><h1>Find jobs you can actually apply for</h1><p>Matched to your skills, checked against the rules, and screened for scam warning signs.</p><div class="search"><input id="q" aria-label="Job title or skill" placeholder="Job title or skill, for example accountant" value="${esc(q)}"><input id="place" aria-label="Location" placeholder="City or country" value="${esc(place)}"><button class="go" data-find>Search</button></div><div class="row" style="margin-top:10px"><button data-today>Build my Today’s 5</button></div><p id="slinks" class="mute" style="margin:10px 0 0"></p></section><p id="note" role="status" class="mute"></p><div id="today"></div><details class="panel"><summary>Turn a circular into an application plan</summary><label>Sample or your own<select id="sample"><option value="">Choose a sample circular (made up)</option>${SAMPLES.map((s,i)=>`<option value="${i}">${s.name}</option>`).join('')}</select></label><label>Circular text<textarea id="ctext" rows="6"></textarea></label><label>Job title (optional)<input id="ctitle"></label><label>Cut-off date for age (empty means today)<input type="date" id="cutoff"></label><button class="go" data-ready>Make me apply-ready</button><div id="cres" role="status"></div></details><details class="panel"><summary>Share a job with everyone</summary><p class="mute">Found a job on Facebook, LinkedIn or a notice board? Share it here. Everyone can see it for 30 days. Posts that ask for money are not accepted.</p><label>Job title<input id="ptitle" maxlength="120"></label><label>Company<input id="pco" maxlength="80"></label><label>Location<input id="pplace" maxlength="80" placeholder="Dhaka"></label><label>Details (rules, deadline, how to apply)<textarea id="post" rows="5"></textarea></label><label>Apply email or phone (optional)<input id="pcontact" maxlength="120"></label><label>Link to the original (optional)<input id="link"></label><p id="warn" role="alert"></p><button class="go" data-add>Share this job</button></details><section id="shared"></section><div id="list" class="list"></div>`;
+list();loadShared();updateLinks();
+}else if(page==='queue'){view.innerHTML=queueHTML();
+}else if(page==='how'){view.innerHTML=howHTML();
+}else if(page==='privacy'){view.innerHTML=privacyHTML();
 }else if(page==='tracker'){
 view.innerHTML=`<div class="board">${STAGES.map(st=>{const c=Object.values(S.seen).filter(j=>S.apps[j.id]===st);return`<section><h3>${st} (${c.length})</h3>${c.map(j=>`<div class="item"><b>${j.title}</b><div class="mute">${j.co}${j.deadline?' · due '+j.deadline+daysLeft(j.deadline):''}</div><select data-move="${j.id}" aria-label="Stage">${STAGES.map(s=>`<option ${s===st?'selected':''}>${s}</option>`).join('')}<option value="">Remove</option></select>${st==='Saved'?`<button data-apply="${j.id}">Apply</button>`:''}</div>`).join('')}</section>`}).join('')}</div><h3>Which proofs get interviews</h3><ul>${stats()}</ul>`;
 }else{
@@ -104,25 +107,31 @@ if(d.apply)apply(d.apply);
 if(d.prove)task(d.prove,d.job);
 if(d.check)check(d.check,d.job);
 if(d.back)apply(d.back);
-if(d.submit){keep(d.submit);S.apps[d.submit]='Applied';S.sent[d.submit]=J(d.submit).skills.filter(s=>S.proofs[s]);save();dlg.close();render()}
+if(d.submit){markApplied(d.submit);S.sent[d.submit]=J(d.submit).skills.filter(s=>S.proofs[s]);save();dlg.close();render()}
 if('close'in d)dlg.close();
 if('find'in d)find();
 if(d.elig)showReady(d.elig);
 if(d.report)reportPost(d.report);
+if(d.qadd){queueAdd(d.qadd);e.target.textContent='In queue ✓';e.target.disabled=true}
+if('qall'in d){todayIds.forEach(queueAdd);e.target.textContent='Added to queue ✓';e.target.disabled=true}
+if(d.qrm){S.queue=S.queue.filter(x=>x!==d.qrm);save();render()}
+if(d.qdone){markApplied(d.qdone);render()}
 if('today'in d)todays5();
 if('savec'in d&&pending){S.seen[pending.id]=pending;S.apps[pending.id]='Saved';save();$('#cres').insertAdjacentHTML('beforeend','<p class="why">Saved to your tracker.</p>')}
-if(d.mailed&&J(d.mailed)){keep(d.mailed);S.apps[d.mailed]='Applied';save()}
-if(d.mailed&&pending&&d.mailed===pending.id){S.seen[pending.id]=pending;S.apps[pending.id]='Applied';save()}
+if(d.mailed)markApplied(d.mailed);
 if('ready'in d)readyFromForm();
 if('add'in d)addPost();
 });
 document.addEventListener('input',e=>{const t=e.target;
+if(t.id==='limit'){S.limit=Math.max(1,Math.min(30,+t.value||5));save()}
 if(t.id==='q')q=t.value;
 if(t.id==='place')place=t.value;
+if(t.id==='q'||t.id==='place')updateLinks();
 if(t.name){S.profile[t.name]=t.value;save()}
 });
 document.addEventListener('change',async e=>{const t=e.target;
 if(t.id==='sample')$('#ctext').value=SAMPLES[t.value]?SAMPLES[t.value].text:'';
+if(t.hasAttribute&&t.hasAttribute('data-qok')){const b=t.closest('.item').querySelector('[data-qdone]');if(b)b.disabled=!t.checked}
 if(t.name){S.profile[t.name]=t.value;save()}
 if(t.id==='cv'&&t.files[0]){
 try{const found=parseCV(await cvText(t.files[0]),Object.keys(TASKS));

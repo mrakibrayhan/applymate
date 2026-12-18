@@ -53,3 +53,6 @@ footer{padding-top:10px;padding-bottom:30px;color:var(--mute);font-size:.9rem}
 @media(max-width:560px){.job{flex-wrap:wrap}.acts{flex-direction:row;align-items:center;width:100%}nav a{padding:8px 10px}}
 @media(prefers-reduced-motion:no-preference){button{transition:border-color .15s}}
 label>select{display:block;margin-top:4px;font-weight:400}
+input[type=checkbox]{width:auto;min-height:0;margin-right:8px}
+.prose{max-width:68ch}.prose li{margin:6px 0}.prose h3{margin-top:18px}
+footer a{color:var(--brand)}

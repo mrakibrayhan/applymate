@@ -9,6 +9,9 @@ GREENHOUSE = [s for s in os.getenv("GREENHOUSE", "").split(",") if s]
 LEVER = [s for s in os.getenv("LEVER", "").split(",") if s]
 VOCAB = "HTML,CSS,JavaScript,React,Git,Python,SQL,APIs,Docker,Excel,Statistics,Figma,Research,Prototyping,Java,Algorithms,Node.js".split(",")
 CAREERJET_KEY = os.getenv("CAREERJET_KEY", "")
+SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
+SUPABASE_KEY = os.getenv("SUPABASE_KEY", "")
+RATE, POSTS = {}, [0, []]
 NAMES = {"wppproduction": "WPP Production", "geniussportssn": "Genius Sports", "speechify": "Speechify",
          "applytopopulate": "Populate", "fieldnation": "Field Nation", "welocalize": "Welocalize"}
 CACHE = {}
@@ -31,6 +34,75 @@ def clean(s):
 def job(source, title, co, place, url, text):
     return dict(id=hashlib.sha1(str(url).encode()).hexdigest()[:12], source=source, title=clean(title),
                 co=clean(co), place=clean(place), url=url or "", text=clean(text), type=source)
+
+def allowed(ip, kind, limit, secs=3600):
+    """Simple per-visitor limit so one person cannot flood the site."""
+    now = time.time(); hits = [t for t in RATE.get((ip, kind), []) if now - t < secs]
+    if len(hits) >= limit: RATE[(ip, kind)] = hits; return False
+    RATE[(ip, kind)] = hits + [now]; return True
+
+def sb(method, path, body=None):
+    h = {"apikey": SUPABASE_KEY, "Content-Type": "application/json", "User-Agent": "Applymate/1.0"}
+    if SUPABASE_KEY.startswith("ey"): h["Authorization"] = "Bearer " + SUPABASE_KEY
+    if method == "POST": h["Prefer"] = "return=representation"
+    req = urllib.request.Request(SUPABASE_URL + "/rest/v1/" + path, method=method, headers=h,
+                                 data=None if body is None else json.dumps(body).encode())
+    with urllib.request.urlopen(req, timeout=15) as r:
+        raw = r.read()
+    return json.loads(raw) if raw else None
+
+def posts_list():
+    """Shared posts from the last 30 days that nobody has hidden. Cached for one minute."""
+    if not (SUPABASE_URL and SUPABASE_KEY): return []
+    if time.time() - POSTS[0] < 60: return POSTS[1]
+    since = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 30 * 86400))
+    POSTS[1] = sb("GET", "posts?select=id,created_at,title,company,place,text,url&hidden=eq.false&created_at=gte." + since + "&order=created_at.desc&limit=100")
+    POSTS[0] = time.time()
+    return POSTS[1]
+
+REJECT = [("asks for a fee or deposit", r"(registration|application|processing|security|training|joining)\s+(fee|deposit|charge|money)|pay\s+(tk|taka|bdt|৳)|রেজিস্ট্রেশন ফি|আবেদন ফি|জামানত"),
+          ("asks for money by mobile banking", r"b-?kash|\bnagad\b|send money|বিকাশ|নগদ|টাকা পাঠা"),
+          ("promises easy daily income", r"(earn|income)[^.\n]{0,30}(per|a|every)\s?day|daily (income|payment)|দৈনিক আয়|ঘরে বসে আয়")]
+
+def scam_reason(text):
+    for line in re.split(r"\n|(?<=[.!?।])\s+", text):
+        if re.search(r"\b(no|never|without)\b[^.]{0,40}\b(fee|deposit|charge|money)", line, re.I): continue
+        for why, rule in REJECT:
+            if re.search(rule, line, re.I): return why
+    return ""
+
+def clip(v, n): return re.sub(r"\s+", " ", str(v or "")).strip()[:n]
+
+def new_post(ip, b):
+    title, text = clip(b.get("title"), 120), str(b.get("text") or "").strip()[:4000]
+    if len(title) < 4 or len(text) < 30: return {"error": "Add a job title and at least a few lines of details."}, 400
+    company, place, contact, url = clip(b.get("company"), 80), clip(b.get("place"), 80), clip(b.get("contact"), 120), clip(b.get("url"), 300)
+    if url and not re.match(r"https?://", url): url = ""
+    why = scam_reason(title + "\n" + text + "\n" + contact)
+    if why: return {"error": f"This post can't be shared because it {why}. Shared posts can't ask applicants for money."}, 400
+    if not allowed(ip, "post", 5): return {"error": "Too many posts from your connection. Try again in an hour."}, 429
+    sb("POST", "posts", {"title": title, "company": company, "place": place, "url": url, "text": text + ("\nContact: " + contact if contact else "")})
+    POSTS[0] = 0
+    return {"ok": True}, 200
+
+def report_post(ip, b):
+    pid = str(b.get("id") or "")
+    if not re.fullmatch(r"[0-9a-f\-]{36}", pid): return {"error": "Unknown post."}, 400
+    if not allowed(ip, "report", 20): return {"error": "Too many reports. Try later."}, 429
+    rows = sb("GET", "posts?select=reports&id=eq." + pid)
+    if not rows: return {"error": "Unknown post."}, 404
+    n = (rows[0].get("reports") or 0) + 1
+    sb("PATCH", "posts?id=eq." + pid, {"reports": n, "hidden": n >= 3})  # three reports hide a post
+    POSTS[0] = 0
+    return {"ok": True}, 200
+
+def community(q, loc):
+    out = []
+    for r in posts_list():
+        j = job("Community", r["title"], r.get("company") or "Shared post", r.get("place") or "", r.get("url") or "", r["text"])
+        j["id"], j["rid"], j["type"] = "p" + r["id"][:12], r["id"], "Shared by a user"
+        out.append(j)
+    return out
 
 def jooble(q, loc):
     d = get(f"https://{JOOBLE_HOST}/api/{JOOBLE_KEY}", 24, {"keywords": q, "location": loc or "Bangladesh"})
@@ -78,7 +150,7 @@ def fits(j, loc):
     """True if someone in the asked place (Bangladesh by default) can take this job."""
     place = j["place"].lower()
     local_search = not loc or BD.search(loc)
-    if local_search and (j["source"] in ("Jooble", "Careerjet") or BD.search(place)):
+    if local_search and (j["source"] in ("Jooble", "Careerjet", "Community") or BD.search(place)):
         return True  # Jooble is queried on its Bangladesh site with this location
     if loc and loc.lower() in place:
         return True
@@ -90,6 +162,7 @@ def search(q, loc, skills, client=("", "", "")):
     tasks = [(n, lambda f=f: f(query, loc)) for n, f in (("Jobicy", jobicy), ("Remote OK", remoteok))]
     if not CAREERJET_KEY: failed_early = ["Careerjet (key missing in Render)"]
     else: failed_early = []
+    tasks.append(("Community", lambda: community(query, loc)))
     if CAREERJET_KEY: tasks.append(("Careerjet", lambda: careerjet(query, loc, client)))
     if JOOBLE_KEY: tasks.append(("Jooble", lambda: jooble(query, loc)))
     tasks += [(s, lambda s=s: greenhouse(s)) for s in GREENHOUSE] + [(s, lambda s=s: lever(s)) for s in LEVER]
@@ -127,9 +200,30 @@ class Handler(BaseHTTPRequestHandler):
                       self.headers.get("User-Agent", ""), self.headers.get("Referer", ""))
             found = search(p.get("q", "")[:80].strip(), p.get("loc", "")[:60].strip(), skills, client)
             return self.send(json.dumps(found).encode(), "application/json")
+        if url.path == "/api/posts":
+            try: posts = posts_list()[:10]
+            except Exception as e: print("posts failed:", type(e).__name__, flush=True); posts = []
+            return self.send(json.dumps({"posts": posts}).encode(), "application/json")
         name = FILES.get(url.path)
         if not name: return self.send(b"Not found", "text/plain", 404)
         with open(os.path.join(ROOT, name), "rb") as f: self.send(f.read(), TYPES[name.split(".")[-1]])
+
+def _post(self):
+    path = urllib.parse.urlparse(self.path).path
+    reply = lambda d, c: self.send(json.dumps(d).encode(), "application/json", c)
+    if path not in ("/api/posts", "/api/report"): return reply({"error": "Not found"}, 404)
+    if not (SUPABASE_URL and SUPABASE_KEY): return reply({"error": "Sharing is not set up yet."}, 503)
+    try:
+        n = int(self.headers.get("Content-Length") or 0)
+        b = json.loads(self.rfile.read(n)) if 0 < n <= 20000 else None
+    except Exception: b = None
+    if not isinstance(b, dict): return reply({"error": "Bad request."}, 400)
+    ip = self.headers.get("X-Forwarded-For", self.client_address[0]).split(",")[0].strip()
+    try: d, c = (new_post if path == "/api/posts" else report_post)(ip, b)
+    except Exception as e:
+        print("post failed:", type(e).__name__, getattr(e, "code", ""), flush=True); d, c = {"error": "Could not save right now. Try again later."}, 502
+    reply(d, c)
+Handler.do_POST = _post
 
 if __name__ == "__main__":
     port = int(os.getenv("PORT", "8000"))

@@ -1,5 +1,6 @@
 let JOBS=[],note='Add your skills in Profile, then press Find jobs.';
-const J=id=>JOBS.find(j=>j.id===id)||S.seen[id];
+let COMM=[];
+const J=id=>JOBS.find(j=>j.id===id)||COMM.find(j=>j.id===id)||S.seen[id];
 const keep=id=>{const j=J(id);if(j)S.seen[id]=j};
 let S={profile:{name:'',email:'',phone:'',education:'',skills:'',about:''},apps:{},proofs:{},sent:{},seen:{}};
 try{const d=JSON.parse(localStorage.getItem('applymate'));if(d)S={...S,...d}}catch(e){}
@@ -23,18 +24,28 @@ note=`${JOBS.length} jobs found.${d.failed.length?' Could not reach: '+d.failed.
 }catch(e){note='Search failed. Check that server.py is running, then try again.'}
 if($('#list'))list();
 }
-let warned='';
-function addPost(){
-const text=$('#post').value.trim(),url=$('#link').value.trim();if(!text)return;
-const flags=scamCheck(text);
-if(flags.length&&warned!==text){
-warned=text;
-$('#warn').innerHTML=`<b>Warning signs found. Check before you share anything.</b><ul>${flags.map(f=>`<li>${f.why}: “${esc(f.line)}”</li>`).join('')}</ul>Press “Save this job” again to save it anyway.`;
-return;
+async function addPost(){
+const v=id=>$('#'+id).value.trim(),msg=$('#warn');
+const body={title:v('ptitle'),company:v('pco'),place:v('pplace'),text:v('post'),contact:v('pcontact'),url:v('link')};
+msg.textContent='Sharing…';
+try{
+const r=await fetch('/api/posts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+const d=await r.json();
+if(!r.ok){msg.textContent=d.error||'Could not share this post.';return}
+msg.textContent='Shared. Everyone can now see it.';
+['ptitle','pco','pplace','post','pcontact','link'].forEach(id=>$('#'+id).value='');loadShared();
+}catch(e){msg.textContent='Could not reach the server. Try again.'}
 }
-const skills=[...new Set([...Object.keys(TASKS),...mine()])].filter(s=>text.toLowerCase().includes(s.toLowerCase()));
-JOBS.unshift(safe({id:'p'+Date.now(),title:text.split('\n')[0].slice(0,80),co:'Added by you',place:'',type:'Pasted post',url,skills}));
-keep(JOBS[0].id);S.apps[JOBS[0].id]='Saved';save();render();
+async function loadShared(){
+try{const d=await(await fetch('/api/posts')).json();
+COMM=(d.posts||[]).map(r=>safe({id:'p'+r.id.slice(0,12),rid:r.id,title:r.title,co:r.company||'Shared post',place:r.place||'',type:'Shared by a user',url:r.url||'',text:r.text,skills:[...new Set([...Object.keys(TASKS),...mine()])].filter(s=>r.text.toLowerCase().includes(s.toLowerCase()))}));
+}catch(e){COMM=[]}
+const el=$('#shared');if(el)el.innerHTML=COMM.length?`<h2>Shared by users</h2><div class="list">${COMM.map(j=>jobCard(j)).join('')}</div>`:'';
+}
+async function reportPost(rid){
+try{const r=await fetch('/api/report',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:rid})});
+if(r.ok){JOBS=JOBS.filter(j=>j.rid!==rid);COMM=COMM.filter(j=>j.rid!==rid);note='Thanks. The post was reported.';if($('#list'))list();loadShared()}
+}catch(e){}
 }
 function list(){
 $('#note').textContent=note;
@@ -46,8 +57,8 @@ function render(){
 const page=['tracker','profile'].includes(location.hash.slice(1))?location.hash.slice(1):'jobs';
 document.querySelectorAll('nav a').forEach(a=>a.hash==='#'+page?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
 if(page==='jobs'){
-view.innerHTML=`<section class="hero"><h1>Find jobs you can actually apply for</h1><p>Matched to your skills, checked against the rules, and screened for scam warning signs.</p><div class="search"><input id="q" aria-label="Job title or skill" placeholder="Job title or skill, for example accountant" value="${esc(q)}"><input id="place" aria-label="Location" placeholder="City or country" value="${esc(place)}"><button class="go" data-find>Search</button></div><div class="row" style="margin-top:10px"><button data-today>Build my Today’s 5</button></div></section><p id="note" role="status" class="mute"></p><div id="today"></div><details class="panel"><summary>Turn a circular into an application plan</summary><label>Sample or your own<select id="sample"><option value="">Choose a sample circular (made up)</option>${SAMPLES.map((s,i)=>`<option value="${i}">${s.name}</option>`).join('')}</select></label><label>Circular text<textarea id="ctext" rows="6"></textarea></label><label>Job title (optional)<input id="ctitle"></label><label>Cut-off date for age (empty means today)<input type="date" id="cutoff"></label><button class="go" data-ready>Make me apply-ready</button><div id="cres" role="status"></div></details><details class="panel"><summary>Add a post from Facebook, LinkedIn or elsewhere</summary><label>Post text<textarea id="post" rows="4"></textarea></label><label>Link<input id="link"></label><p id="warn" role="alert"></p><button data-add>Save this job</button></details><div id="list" class="list"></div>`;
-list();
+view.innerHTML=`<section class="hero"><h1>Find jobs you can actually apply for</h1><p>Matched to your skills, checked against the rules, and screened for scam warning signs.</p><div class="search"><input id="q" aria-label="Job title or skill" placeholder="Job title or skill, for example accountant" value="${esc(q)}"><input id="place" aria-label="Location" placeholder="City or country" value="${esc(place)}"><button class="go" data-find>Search</button></div><div class="row" style="margin-top:10px"><button data-today>Build my Today’s 5</button></div></section><p id="note" role="status" class="mute"></p><div id="today"></div><details class="panel"><summary>Turn a circular into an application plan</summary><label>Sample or your own<select id="sample"><option value="">Choose a sample circular (made up)</option>${SAMPLES.map((s,i)=>`<option value="${i}">${s.name}</option>`).join('')}</select></label><label>Circular text<textarea id="ctext" rows="6"></textarea></label><label>Job title (optional)<input id="ctitle"></label><label>Cut-off date for age (empty means today)<input type="date" id="cutoff"></label><button class="go" data-ready>Make me apply-ready</button><div id="cres" role="status"></div></details><details class="panel"><summary>Share a job with everyone</summary><p class="mute">Found a job on Facebook, LinkedIn or a notice board? Share it here. Everyone can see it for 30 days. Posts that ask for money are not accepted.</p><label>Job title<input id="ptitle" maxlength="120"></label><label>Company<input id="pco" maxlength="80"></label><label>Location<input id="pplace" maxlength="80" placeholder="Dhaka"></label><label>Details (rules, deadline, how to apply)<textarea id="post" rows="5"></textarea></label><label>Apply email or phone (optional)<input id="pcontact" maxlength="120"></label><label>Link to the original (optional)<input id="link"></label><p id="warn" role="alert"></p><button class="go" data-add>Share this job</button></details><section id="shared"></section><div id="list" class="list"></div>`;
+list();loadShared();
 }else if(page==='tracker'){
 view.innerHTML=`<div class="board">${STAGES.map(st=>{const c=Object.values(S.seen).filter(j=>S.apps[j.id]===st);return`<section><h3>${st} (${c.length})</h3>${c.map(j=>`<div class="item"><b>${j.title}</b><div class="mute">${j.co}${j.deadline?' · due '+j.deadline+daysLeft(j.deadline):''}</div><select data-move="${j.id}" aria-label="Stage">${STAGES.map(s=>`<option ${s===st?'selected':''}>${s}</option>`).join('')}<option value="">Remove</option></select>${st==='Saved'?`<button data-apply="${j.id}">Apply</button>`:''}</div>`).join('')}</section>`}).join('')}</div><h3>Which proofs get interviews</h3><ul>${stats()}</ul>`;
 }else{
@@ -97,6 +108,7 @@ if(d.submit){keep(d.submit);S.apps[d.submit]='Applied';S.sent[d.submit]=J(d.subm
 if('close'in d)dlg.close();
 if('find'in d)find();
 if(d.elig)showReady(d.elig);
+if(d.report)reportPost(d.report);
 if('today'in d)todays5();
 if('savec'in d&&pending){S.seen[pending.id]=pending;S.apps[pending.id]='Saved';save();$('#cres').insertAdjacentHTML('beforeend','<p class="why">Saved to your tracker.</p>')}
 if(d.mailed&&J(d.mailed)){keep(d.mailed);S.apps[d.mailed]='Applied';save()}

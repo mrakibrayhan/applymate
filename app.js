@@ -136,7 +136,7 @@ if(t.name){S.profile[t.name]=t.value;save()}
 if(t.id==='cv'&&t.files[0]){
 try{const found=parseCV(await cvText(t.files[0]),Object.keys(TASKS));
 if(!Object.keys(found).length)throw 0;
-Object.assign(S.profile,found);save();render();$('#cvmsg').textContent='Details added. Please check each one.';
+Object.assign(S.profile,found);S.cv=found;save();render();$('#cvmsg').textContent='Details added. Please check each one.';
 }catch(err){$('#cvmsg').textContent='Could not read this CV. Type your details below.'}
 }
 if(t.dataset.move){if(t.value)S.apps[t.dataset.move]=t.value;else{delete S.apps[t.dataset.move];delete S.sent[t.dataset.move]}save();render()}
